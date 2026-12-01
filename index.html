@@ -167,6 +167,22 @@
     overflow-y: auto;
   }
 
+  /* ===== TABLE VIEW ===== */
+  #contact-table { width:100%; border-collapse:collapse; font-size:13px; }
+  #contact-table th { position:sticky;top:0;background:var(--surface);border-bottom:2px solid var(--border);padding:8px 10px;text-align:right;font-weight:600;color:var(--muted);white-space:nowrap;z-index:1; }
+  #contact-table td { padding:8px 10px;border-bottom:1px solid var(--border);vertical-align:middle; }
+  #contact-table tr:hover td { background:var(--hover-bg,#f5f7fa); }
+  #contact-table tr.selected-row td { background:#e8f0fe; }
+  .tbl-name { font-weight:600;color:var(--text);cursor:pointer; }
+  .tbl-name:hover { text-decoration:underline; }
+  .tbl-city { color:var(--muted);font-size:12px; }
+  .tbl-mobile-btns { display:flex;gap:4px;align-items:center;white-space:nowrap; }
+  .tbl-mobile-btns a { text-decoration:none; }
+  .tbl-btn { display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:6px;border:1px solid var(--border);background:var(--surface);cursor:pointer;font-size:14px;text-decoration:none;color:var(--text); }
+  .tbl-btn:hover { background:#e8f0fe; }
+  .tbl-last { font-size:12px;color:var(--muted); }
+  .tbl-indicator { width:8px;height:8px;border-radius:50%;display:inline-block;margin-left:6px; }
+
   .contact-item {
     padding: 10px 14px;
     border-bottom: 1px solid #f0f2f5;
@@ -817,6 +833,7 @@
         <option value="recent">שיחה אחרונה</option>
       </select>
       <span id="list-count" style="font-size:12px;color:var(--muted);white-space:nowrap">0</span>
+      <button id="view-toggle-btn" class="btn btn-outline btn-sm" onclick="toggleTableView()" title="מעבר לתצוגת טבלה" style="white-space:nowrap;padding:4px 8px">☰</button>
       <button class="btn btn-primary btn-sm" onclick="openAddContactModal()" title="הוספת קשר חדש" style="white-space:nowrap">+ הוספה</button>
     </div>
     <div id="contact-list"></div>
@@ -1326,6 +1343,7 @@
 let allContacts = [];
 let filteredContacts = [];
 let selectedContact = null;
+let tableView = false;
 let currentView = 'contacts';
 let activeLevel = '';
 let activeStatus = ''; // legacy — replaced by activeStatusFilters
@@ -1922,11 +1940,102 @@ function populateCityFilter() {
   });
 }
 
+// =================== TABLE / LIST TOGGLE ===================
+
+function toggleTableView() {
+  tableView = !tableView;
+  const btn = document.getElementById('view-toggle-btn');
+  if (btn) { btn.textContent = tableView ? '⊞' : '☰'; btn.title = tableView ? 'מעבר לתצוגת כרטיסים' : 'מעבר לתצוגת טבלה'; }
+  renderList();
+}
+
+function getLastActivity(c) {
+  const convs = (c.conversations || []).filter(cv => cv && cv.date);
+  if (!convs.length) return '';
+  return convs.map(cv => cv.date).sort().reverse()[0];
+}
+
+function formatDateShort(d) {
+  if (!d) return '—';
+  const parts = d.split('-');
+  if (parts.length !== 3) return d;
+  return parts[2] + '/' + parts[1] + '/' + parts[0].slice(2);
+}
+
+function getContactMobile(c) {
+  // return the most useful mobile: contactName's mobile first, then phone
+  return c.mobile || c.mobile2 || '';
+}
+
+function getContactPersonName(c) {
+  return c.contactName || c.contactName2 || '';
+}
+
+function mobileToWA(mobile) {
+  if (!mobile) return '';
+  const digits = mobile.replace(/\D/g, '');
+  if (digits.startsWith('972')) return digits;
+  if (digits.startsWith('0')) return '972' + digits.slice(1);
+  return '972' + digits;
+}
+
+function renderTableView() {
+  const list = document.getElementById('contact-list');
+  const todayStr = today();
+
+  const rows = filteredContacts.map(c => {
+    const mobile = getContactMobile(c);
+    const contactName = getContactPersonName(c);
+    const lastAct = getLastActivity(c);
+    const isSelected = selectedContact && selectedContact.id === c.id;
+
+    let dotColor = '';
+    if (c.followUpDate) {
+      if (c.followUpDate < todayStr) dotColor = '#dc3545';
+      else if (c.followUpDate === todayStr) dotColor = '#fd7e14';
+      else dotColor = '#198754';
+    } else if (lastAct) dotColor = '#6c757d';
+
+    const waLink = mobile ? `https://wa.me/${mobileToWA(mobile)}` : '';
+    const mobileCell = mobile ? `
+      <div class="tbl-mobile-btns">
+        <span style="font-size:13px">${escHtml(mobile)}</span>
+        <a class="tbl-btn" href="tel:${mobile}" title="חיוג">📞</a>
+        ${waLink ? `<a class="tbl-btn" href="${waLink}" target="_blank" title="WhatsApp">💬</a>` : ''}
+      </div>` : '<span style="color:var(--muted)">—</span>';
+
+    return `<tr class="${isSelected ? 'selected-row' : ''}" onclick="selectContact('${c.id}')">
+      <td>
+        ${dotColor ? `<span class="tbl-indicator" style="background:${dotColor}"></span>` : ''}
+        <span class="tbl-name">${escHtml(c.school)}</span>
+        <div class="tbl-city">${escHtml(c.city)}</div>
+      </td>
+      <td>${escHtml(contactName)}</td>
+      <td onclick="event.stopPropagation()">${mobileCell}</td>
+      <td class="tbl-last">${lastAct ? formatDateShort(lastAct) : '—'}${c.followUpDate ? `<div style="color:${c.followUpDate<=todayStr?'#dc3545':'#198754'};font-size:11px">🔔 ${formatDateShort(c.followUpDate)}</div>` : ''}</td>
+    </tr>`;
+  }).join('');
+
+  list.innerHTML = `<div style="overflow-x:auto">
+    <table id="contact-table">
+      <thead><tr>
+        <th>שם / עיר</th>
+        <th>איש קשר</th>
+        <th>נייד</th>
+        <th>פעילות אחרונה</th>
+      </tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+  </div>`;
+}
+
 // =================== RENDER LIST ===================
 
 function renderList() {
   const list = document.getElementById('contact-list');
   document.getElementById('list-count').textContent = filteredContacts.length + ' קשרים';
+
+  if (tableView) { renderTableView(); return; }
 
   // Banner when campaign filter is active
   let banner = document.getElementById('campaign-filter-banner');
