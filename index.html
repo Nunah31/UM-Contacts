@@ -1355,6 +1355,7 @@ let allContacts = [];
 let filteredContacts = [];
 let selectedContact = null;
 let tableView = false;
+let tableSortDir = 'desc'; // 'desc' = חדש לישן, 'asc' = ישן לחדש
 let currentView = 'contacts';
 let activeLevel = '';
 let activeStatus = ''; // legacy — replaced by activeStatusFilters
@@ -2007,6 +2008,11 @@ function mobileToWA(mobile) {
   return '972' + digits;
 }
 
+function toggleTableSort() {
+  tableSortDir = tableSortDir === 'desc' ? 'asc' : 'desc';
+  renderTableView();
+}
+
 function renderTableView() {
   const container = document.getElementById('table-container');
   const countEl = document.getElementById('table-count');
@@ -2016,6 +2022,16 @@ function renderTableView() {
   if (titleEl) titleEl.textContent = (document.getElementById('list-title')?.textContent || 'אנשי קשר') + ' — טבלה';
 
   const todayStr = today();
+
+  // Sort by last activity
+  filteredContacts.sort((a, b) => {
+    const aDate = getLastActivity(a) || '';
+    const bDate = getLastActivity(b) || '';
+    if (!aDate && !bDate) return 0;
+    if (!aDate) return 1;
+    if (!bDate) return -1;
+    return tableSortDir === 'desc' ? bDate.localeCompare(aDate) : aDate.localeCompare(bDate);
+  });
 
   const rows = filteredContacts.map(c => {
     const mobile = getContactMobile(c);
@@ -2068,12 +2084,13 @@ function renderTableView() {
     </tr>`;
   }).join('');
 
+  const sortArrow = tableSortDir === 'desc' ? ' ↓' : ' ↑';
   container.innerHTML = `<table id="contact-table" style="width:100%">
     <thead><tr>
       <th>שם / עיר</th>
       <th>איש קשר / תפקיד</th>
       <th>נייד</th>
-      <th>שיחה אחרונה</th>
+      <th style="cursor:pointer;user-select:none" onclick="toggleTableSort()" title="מיון לפי תאריך שיחה">שיחה אחרונה${sortArrow}</th>
       <th></th>
     </tr></thead>
     <tbody>${rows || '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:24px">לא נמצאו תוצאות</td></tr>'}</tbody>
