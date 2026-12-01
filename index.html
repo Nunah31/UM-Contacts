@@ -1704,6 +1704,18 @@ async function switchGroup(group) {
     }).catch(() => {});
   }
 
+  // If in table view, reset it so the new group is visible
+  if (tableView) {
+    tableView = false;
+    const btn = document.getElementById('view-toggle-btn');
+    if (btn) { btn.textContent = '☰'; btn.title = 'מעבר לתצוגת טבלה'; }
+    const listPanel = document.getElementById('list-panel');
+    const viewTable = document.getElementById('view-table');
+    if (listPanel) listPanel.style.display = '';
+    if (viewTable) { viewTable.style.display = 'none'; viewTable.classList.remove('active'); }
+    document.querySelectorAll('#detail-panel .view').forEach(v => { v.style.display = ''; });
+  }
+
   populateCityFilter();
   updateBadges();
   applyFilters();
