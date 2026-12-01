@@ -2063,7 +2063,7 @@ function renderTableView() {
       <td style="min-width:200px;max-width:320px">${lastActCell}</td>
       <td style="width:70px;white-space:nowrap" onclick="event.stopPropagation()">
         <button class="tbl-btn" onclick="selectContactFromTable('${c.id}')" title="פתח כרטיס">👁</button>
-        <button class="tbl-btn" onclick="selectContactFromTable('${c.id}',true)" title="עריכה מהירה">✏️</button>
+        <button class="tbl-btn" onclick="selectContactFromTable('${c.id}','log')" title="רישום שיחה">📝</button>
       </td>
     </tr>`;
   }).join('');
@@ -2104,7 +2104,8 @@ function selectContactFromTable(id, openEdit) {
   document.querySelectorAll('.contact-item').forEach(el => el.classList.remove('selected'));
   if (idx >= 0 && els[idx]) els[idx].classList.add('selected');
   showContactDetail();
-  if (openEdit) setTimeout(() => editContact(), 50);
+  if (openEdit === 'log') setTimeout(() => openAddCallModal(), 50);
+  else if (openEdit === true) setTimeout(() => editContact(), 50);
 }
 
 // =================== RENDER LIST ===================
@@ -2354,10 +2355,12 @@ function showContactDetail() {
     </div>
   `;
 
-  // Show the view
+  // Show the view — reset any inline display style set by table toggle
   document.getElementById('empty-state').style.display = 'none';
-  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
-  document.getElementById('view-contact-detail').classList.add('active');
+  document.querySelectorAll('.view').forEach(v => { v.classList.remove('active'); v.style.display = ''; });
+  const vcDetail = document.getElementById('view-contact-detail');
+  vcDetail.classList.add('active');
+  vcDetail.style.display = '';
 }
 
 function escHtml(str) {
