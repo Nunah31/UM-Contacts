@@ -852,6 +852,17 @@
       <!-- filled dynamically -->
     </div>
 
+    <!-- TABLE VIEW -->
+    <div id="view-table" class="view" style="display:none;flex-direction:column;height:100%;overflow:hidden">
+      <div id="table-header" style="display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--border);flex-shrink:0;flex-wrap:wrap">
+        <h2 id="table-title" style="margin:0;font-size:17px;font-weight:700">תצוגת טבלה</h2>
+        <span id="table-count" style="font-size:12px;color:var(--muted)"></span>
+        <div style="flex:1"></div>
+        <button class="btn btn-outline btn-sm" onclick="toggleTableView()" style="white-space:nowrap">⊞ חזור לכרטיסים</button>
+      </div>
+      <div id="table-container" style="flex:1;overflow:auto;padding:0 8px 16px"></div>
+    </div>
+
   </div>
 </div>
 
@@ -1946,7 +1957,22 @@ function toggleTableView() {
   tableView = !tableView;
   const btn = document.getElementById('view-toggle-btn');
   if (btn) { btn.textContent = tableView ? '⊞' : '☰'; btn.title = tableView ? 'מעבר לתצוגת כרטיסים' : 'מעבר לתצוגת טבלה'; }
-  renderList();
+  const listPanel = document.getElementById('list-panel');
+  const viewTable = document.getElementById('view-table');
+  const emptyState = document.getElementById('empty-state');
+  if (tableView) {
+    if (listPanel) listPanel.style.display = 'none';
+    // hide other views, show table view
+    document.querySelectorAll('#detail-panel .view').forEach(v => { v.style.display = 'none'; v.classList.remove('active'); });
+    if (viewTable) { viewTable.style.display = 'flex'; viewTable.classList.add('active'); }
+    if (emptyState) emptyState.style.display = 'none';
+    renderTableView();
+  } else {
+    if (listPanel) listPanel.style.display = '';
+    if (viewTable) { viewTable.style.display = 'none'; viewTable.classList.remove('active'); }
+    if (emptyState) emptyState.style.display = '';
+    renderList();
+  }
 }
 
 function getLastActivity(c) {
@@ -1980,7 +2006,13 @@ function mobileToWA(mobile) {
 }
 
 function renderTableView() {
-  const list = document.getElementById('contact-list');
+  const container = document.getElementById('table-container');
+  const countEl = document.getElementById('table-count');
+  const titleEl = document.getElementById('table-title');
+  if (!container) return;
+  if (countEl) countEl.textContent = filteredContacts.length + ' קשרים';
+  if (titleEl) titleEl.textContent = (document.getElementById('list-title')?.textContent || 'אנשי קשר') + ' — טבלה';
+
   const todayStr = today();
 
   const rows = filteredContacts.map(c => {
@@ -1988,6 +2020,10 @@ function renderTableView() {
     const contactName = getContactPersonName(c);
     const lastAct = getLastActivity(c);
     const isSelected = selectedContact && selectedContact.id === c.id;
+
+    // Last conversation: date + truncated note
+    const lastConv = (c.conversations || []).filter(cv => cv && cv.date).sort((a,b) => b.date.localeCompare(a.date))[0];
+    const lastNote = lastConv ? (lastConv.notes || '').trim().slice(0, 120) : '';
 
     let dotColor = '';
     if (c.followUpDate) {
@@ -2002,31 +2038,53 @@ function renderTableView() {
         <span style="font-size:13px">${escHtml(mobile)}</span>
         <a class="tbl-btn" href="tel:${mobile}" title="חיוג">📞</a>
         ${waLink ? `<a class="tbl-btn" href="${waLink}" target="_blank" title="WhatsApp">💬</a>` : ''}
-      </div>` : '<span style="color:var(--muted)">—</span>';
+      </div>` : '<span style="color:var(--muted);font-size:12px">—</span>';
 
-    return `<tr class="${isSelected ? 'selected-row' : ''}" onclick="selectContact('${c.id}')">
-      <td>
+    const lastActCell = `<div style="font-size:12px;color:var(--muted)">${lastAct ? formatDateShort(lastAct) : '—'}</div>
+      ${lastNote ? `<div style="font-size:12px;color:var(--text);margin-top:3px;line-height:1.4">${escHtml(lastNote)}</div>` : ''}
+      ${c.followUpDate ? `<div style="margin-top:4px;font-size:11px;font-weight:600;color:${c.followUpDate<=todayStr?'#dc3545':'#198754'}">🔔 ${formatDateShort(c.followUpDate)}</div>` : ''}`;
+
+    return `<tr class="${isSelected ? 'selected-row' : ''}" style="cursor:pointer" onclick="selectContactFromTable('${c.id}')">
+      <td style="min-width:160px">
         ${dotColor ? `<span class="tbl-indicator" style="background:${dotColor}"></span>` : ''}
         <span class="tbl-name">${escHtml(c.school)}</span>
         <div class="tbl-city">${escHtml(c.city)}</div>
       </td>
-      <td>${escHtml(contactName)}</td>
-      <td onclick="event.stopPropagation()">${mobileCell}</td>
-      <td class="tbl-last">${lastAct ? formatDateShort(lastAct) : '—'}${c.followUpDate ? `<div style="color:${c.followUpDate<=todayStr?'#dc3545':'#198754'};font-size:11px">🔔 ${formatDateShort(c.followUpDate)}</div>` : ''}</td>
+      <td style="min-width:120px">${escHtml(contactName)}</td>
+      <td style="min-width:160px" onclick="event.stopPropagation()">${mobileCell}</td>
+      <td style="min-width:200px;max-width:340px">${lastActCell}</td>
     </tr>`;
   }).join('');
 
-  list.innerHTML = `<div style="overflow-x:auto">
-    <table id="contact-table">
-      <thead><tr>
-        <th>שם / עיר</th>
-        <th>איש קשר</th>
-        <th>נייד</th>
-        <th>פעילות אחרונה</th>
-      </tr></thead>
-      <tbody>${rows}</tbody>
-    </table>
-  </div>`;
+  container.innerHTML = `<table id="contact-table" style="width:100%">
+    <thead><tr>
+      <th>שם / עיר</th>
+      <th>איש קשר</th>
+      <th>נייד</th>
+      <th>שיחה אחרונה</th>
+    </tr></thead>
+    <tbody>${rows || '<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:24px">לא נמצאו תוצאות</td></tr>'}</tbody>
+  </table>`;
+}
+
+function selectContactFromTable(id) {
+  selectedContact = allContacts.find(c => c.id === id);
+  if (!selectedContact) return;
+  // Switch back to card view
+  tableView = false;
+  const btn = document.getElementById('view-toggle-btn');
+  if (btn) { btn.textContent = '☰'; btn.title = 'מעבר לתצוגת טבלה'; }
+  const listPanel = document.getElementById('list-panel');
+  const viewTable = document.getElementById('view-table');
+  if (listPanel) listPanel.style.display = '';
+  if (viewTable) { viewTable.style.display = 'none'; viewTable.classList.remove('active'); }
+  renderList();
+  // highlight selected row
+  document.querySelectorAll('.contact-item').forEach(el => el.classList.remove('selected'));
+  const idx = filteredContacts.findIndex(c => c.id === id);
+  const els = document.querySelectorAll('.contact-item');
+  if (idx >= 0 && els[idx]) els[idx].classList.add('selected');
+  showContactDetail();
 }
 
 // =================== RENDER LIST ===================
@@ -2034,8 +2092,6 @@ function renderTableView() {
 function renderList() {
   const list = document.getElementById('contact-list');
   document.getElementById('list-count').textContent = filteredContacts.length + ' קשרים';
-
-  if (tableView) { renderTableView(); return; }
 
   // Banner when campaign filter is active
   let banner = document.getElementById('campaign-filter-banner');
