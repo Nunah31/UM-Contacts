@@ -1806,6 +1806,7 @@ function processRawData(raw) {
   // New format: flat array of contacts already with conversations[]
   const arr = Array.isArray(raw) ? raw : (raw.contacts || []).concat(raw.leads || []);
   return arr.map(c => ({
+    ...c,
     id: c.id || ('u' + Math.random().toString(36).slice(2)),
     source: c.source || 'main',
     city: c.city || '',
@@ -1817,16 +1818,19 @@ function processRawData(raw) {
     mobile: c.mobile || '',
     email: c.email || '',
     followUpDate: c.followUpDate || null,
+    followUpTime: c.followUpTime || null,
     followUpReason: c.followUpReason || null,
     conversations: (c.conversations || []).filter(cv => cv != null).map(cv => ({
+      ...cv,
       date: cv.date || today(),
       notes: cv.notes || '',
       status: cv.status || 'talked',
-      followUpDate: cv.followUpDate || null
+      followUpDate: cv.followUpDate || null,
+      followUpTime: cv.followUpTime || null
     })),
     performedBefore: !!c.performedBefore,
-    merged: false,
-    mergedFrom: []
+    merged: !!c.merged,
+    mergedFrom: c.mergedFrom || []
   }));
 }
 
@@ -2977,6 +2981,13 @@ function renderReminders() {
       const rowId = `rr-${r.id}-${r._reminderType}-${r._convIdx ?? 'c'}`;
       return `<div class="conv-entry" ondblclick="toggleReschedule('${rowId}')" style="cursor:default">
         <strong style="display:block;font-size:15px;cursor:pointer;word-break:break-word;margin-bottom:4px" onclick="isMobile()?mobileSelectContact('${r.id}'):selectContact('${r.id}')">${escHtml(r.school || r.city || '')}</strong>
+        ${(() => {
+          const p = r.contactName ? { n: r.contactName, role: r.contactRole, m: r.mobile }
+            : r.contactName2 ? { n: r.contactName2, role: r.contactRole2, m: r.mobile2 }
+            : (r.contacts && r.contacts[0]) ? { n: r.contacts[0].name, role: r.contacts[0].role, m: r.contacts[0].mobile }
+            : null;
+          return p && p.n ? `<div style="font-size:14px;font-weight:600;color:var(--primary,#2c6fad);margin-bottom:4px">👤 ${escHtml(p.n)}${p.role ? ' · ' + escHtml(p.role) : ''}${p.m ? ' · <a href="tel:' + escHtml(p.m) + '" onclick="event.stopPropagation()" style="font-weight:400">' + escHtml(p.m) + '</a>' : ''}</div>` : '';
+        })()}
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
           <span style="${cls};font-size:13px;font-weight:600;white-space:nowrap">${badge}</span>
           <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
