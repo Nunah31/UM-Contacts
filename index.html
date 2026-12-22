@@ -2066,12 +2066,12 @@ function renderTableView() {
       else dotColor = '#198754';
     } else if (lastAct) dotColor = '#6c757d';
 
-    const waLink = mobile ? `https://wa.me/${mobileToWA(mobile)}` : '';
+    const waLink = mobile ? `whatsapp://send?phone=${mobileToWA(mobile)}` : '';
     const mobileCell = mobile ? `
       <div class="tbl-mobile-btns">
         <span style="font-size:13px">${escHtml(mobile)}</span>
         <a class="tbl-btn" href="tel:${mobile}" title="חיוג">📞</a>
-        ${waLink ? `<a class="tbl-btn" href="${waLink}" target="_blank" title="WhatsApp">💬</a>` : ''}
+        ${waLink ? `<a class="tbl-btn" href="${waLink}" title="WhatsApp">💬</a>` : ''}
       </div>` : '<span style="color:var(--muted);font-size:12px">—</span>';
 
     const lastActCell = `<div style="font-size:12px;color:var(--muted)">${lastAct ? formatDateShort(lastAct) : '—'}</div>
@@ -3411,9 +3411,8 @@ function formatPhoneForWA(phone) {
 function phoneLinks(phone) {
   if (!phone || phone === '—') return '—';
   const waNum = formatPhoneForWA(phone);
-  const waUrl = waNum ? `https://wa.me/${waNum}?source_id=${BUSINESS_PHONE}` : null;
-  // WhatsApp Web link — opens in Chrome with active WA session
-  const waLink = waUrl ? `<a href="${waUrl}" target="_blank" title="פתח WhatsApp" style="margin-right:8px">💬</a>` : '';
+  const waUrl = waNum ? `whatsapp://send?phone=${waNum}` : null;
+  const waLink = waUrl ? `<a href="${waUrl}" title="פתח WhatsApp" style="margin-right:8px">💬</a>` : '';
   return `<a href="tel:${phone}">${escHtml(phone)}</a>${waLink}`;
 }
 
@@ -4128,7 +4127,7 @@ function openSendModal(idx) {
     const waLinks = withMobile.slice(0, 20).map(c => {
       const num = formatPhoneForWA(c.mobile);
       const waMsg = encodeURIComponent(msg);
-      return `<a href="https://wa.me/${num}?text=${waMsg}" target="_blank" class="btn btn-outline btn-sm" style="margin:2px">${escHtml(c.school)}</a>`;
+      return `<a href="whatsapp://send?phone=${num}&text=${waMsg}" class="btn btn-outline btn-sm" style="margin:2px">${escHtml(c.school)}</a>`;
     }).join('');
     const phoneList = withMobile.map(c => c.mobile).join('\n');
     actions.push(`
