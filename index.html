@@ -2202,6 +2202,7 @@ function renderTableView() {
         <div>${escHtml(contactName)}</div>
         ${role ? `<div style="font-size:11px;color:var(--muted)">${escHtml(role)}</div>` : ''}
       </td>
+      <td style="min-width:130px" onclick="event.stopPropagation()">${c.phone ? `<div class="tbl-mobile-btns"><span style="font-size:13px">${escHtml(c.phone)}</span><a class="tbl-btn" href="tel:${escHtml(c.phone)}" title="חיוג">📞</a></div>` : '<span style="color:var(--muted);font-size:12px">—</span>'}</td>
       <td style="min-width:160px" onclick="event.stopPropagation()">${mobileCell}</td>
       <td style="min-width:200px;max-width:320px">${lastActCell}</td>
       <td style="width:70px;white-space:nowrap" onclick="event.stopPropagation()">
@@ -2216,11 +2217,12 @@ function renderTableView() {
     <thead><tr>
       <th>שם / עיר</th>
       <th>איש קשר / תפקיד</th>
+      <th>טלפון</th>
       <th>נייד</th>
       <th style="cursor:pointer;user-select:none" onclick="toggleTableSort()" title="מיון לפי תאריך שיחה">שיחה אחרונה${sortArrow}</th>
       <th></th>
     </tr></thead>
-    <tbody>${rows || '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:24px">לא נמצאו תוצאות</td></tr>'}</tbody>
+    <tbody>${rows || '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:24px">לא נמצאו תוצאות</td></tr>'}</tbody>
   </table>`;
 }
 
