@@ -785,6 +785,14 @@
     <!-- rendered by renderLevelFilters() -->
   </div>
 
+  <div class="sidebar-section">
+    <label>תחומי עניין (מופעים)</label>
+    <div>
+      <span class="filter-chip" onclick="toggleShowFilter(this, 'ט״ו באב')">❤️ ט״ו באב</span>
+      <span class="filter-chip" onclick="toggleShowFilter(this, 'שרים לזכרם')">🕯️ שרים לזכרם</span>
+    </div>
+  </div>
+
   <div class="sidebar-section" id="status-filter-section">
     <label>סטטוס מעקב</label>
     <div id="status-filters">
@@ -813,6 +821,7 @@
     <button class="sidebar-btn" onclick="forceReloadFromGitHub()" title="מחק נתונים מקומיים וטען מחדש מ-GitHub">🔄 טעינה מחדש מ-GitHub</button>
     <button class="sidebar-btn" onclick="exportData()">📤 ייצוא גיבוי</button>
     <button class="sidebar-btn" onclick="importBackup()">📥 שחזור מגיבוי</button>
+    <button class="sidebar-btn" onclick="importVenues()" title="הוספת מקומות ותחומי עניין מקובץ, בלי לדרוס נתונים">🎭 ייבוא מקומות</button>
     <button class="sidebar-btn" onclick="openTokenSettings()" title="GitHub Token לגישה לנתונים">🔑 הגדרת Token</button>
     <button class="sidebar-btn" onclick="forcePushToGitHub()" title="שלח את כל הנתונים הנוכחיים ל-GitHub">☁️ דחיפה ל-GitHub</button>
     <button class="sidebar-btn" onclick="backupAllGroups()" title="הורידי קובץ JSON עם כל הנתונים מכל הקבוצות">💾 גיבוי מקומי</button>
@@ -997,6 +1006,7 @@
           <option value="sent-email">שלחתי מייל</option>
           <option value="not-interested">לא מעוניינים</option>
           <option value="booked">הוזמן! 🎉</option>
+          <option value="info">עדכון / מידע</option>
         </select>
       </div>
     </div>
@@ -1873,6 +1883,7 @@ function applyFilters() {
       if (f.has('relevant') && c.isRelevant === false) return false;
       if (f.has('not-relevant') && c.isRelevant !== false) return false;
     }
+    if (activeShowFilters.size && !(c.shows || []).some(s => activeShowFilters.has(s))) return false;
     if (activeCampaignFilter) {
       const camp = campaigns.find(cp => cp.id === activeCampaignFilter);
       if (!camp || !(camp.recipients || []).includes(c.id)) return false;
@@ -1910,6 +1921,105 @@ function toggleLevelFilter(el, level) {
   el.classList.add('active');
   activeLevel = level;
   applyFilters();
+}
+
+const SHOW_TYPES = ['ט״ו באב', 'שרים לזכרם'];
+let activeShowFilters = new Set();
+
+function toggleShowFilter(el, show) {
+  if (activeShowFilters.has(show)) activeShowFilters.delete(show);
+  else activeShowFilters.add(show);
+  el.classList.toggle('active', activeShowFilters.has(show));
+  applyFilters();
+  if (tableView) renderTableView();
+}
+
+function toggleContactShow(i) {
+  const show = SHOW_TYPES[i];
+  const shows = selectedContact.shows || [];
+  selectedContact.shows = shows.includes(show) ? shows.filter(s => s !== show) : [...shows, show];
+  saveToStorage();
+  applyFilters();
+  showContactDetail();
+}
+
+// =================== VENUE IMPORT ===================
+
+function importVenues() {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = '.json';
+  input.onchange = async () => {
+    try {
+      const data = JSON.parse(await input.files[0].text());
+      if (data.type !== 'um-venue-import') throw new Error('זה לא קובץ ייבוא מקומות');
+      await runVenueImport(data.items);
+    } catch(e) { alert('הייבוא נעצר, לא שונה כלום: ' + e.message); }
+  };
+  input.click();
+}
+
+async function runVenueImport(items) {
+  if (!localStorage.getItem('gh_token')) throw new Error('חסר Token');
+  showSyncStatus('⏳ קורא נתונים...');
+  // load every group first, so a failure stops before anything is written
+  const lists = {};
+  for (const g of Object.keys(GROUPS)) {
+    const local = JSON.parse(localStorage.getItem(GROUPS[g].key) || '[]');
+    if (_localDirty[g]) { lists[g] = local; continue; }
+    const raw = await fetchContactsFromGitHub(g);
+    lists[g] = raw ? (GROUPS[g].processRaw ? processRawData(raw) : raw) : local;
+    if (!Array.isArray(lists[g])) throw new Error('נתונים לא תקינים: ' + GROUPS[g].label);
+  }
+
+  const changed = new Set();
+  let added = 0, updated = 0;
+  for (const item of items) {
+    let targets = [];
+    for (const g of Object.keys(lists)) {
+      for (const c of lists[g]) if (item.ids.includes(c.id)) targets.push([g, c]);
+    }
+    const isNew = !targets.length;
+    if (isNew) {
+      const c = { ...item.record, conversations: [] };
+      lists.irijot.push(c);
+      targets = [['irijot', c]];
+    }
+    let touched = false;
+    for (const [g, c] of targets) {
+      const shows = [...new Set([...(c.shows || []), ...item.shows])];
+      if (shows.length !== (c.shows || []).length) { c.shows = shows; changed.add(g); touched = true; }
+      const convs = c.conversations || [];
+      if (!convs.some(v => v && v.notes === item.conversation.notes)) {
+        const at = convs.findIndex(v => v && v.date <= item.conversation.date);
+        convs.splice(at < 0 ? convs.length : at, 0, { ...item.conversation });
+        c.conversations = convs;
+        changed.add(g); touched = true;
+      }
+    }
+    if (isNew) added++; else if (touched) updated++;
+  }
+
+  showSyncStatus('');
+  if (!changed.size) { alert('הכל כבר מיובא, אין מה לעדכן.'); return; }
+  if (!confirm('יתווספו ' + added + ' מקומות חדשים, ויתעדכנו ' + updated + ' קיימים (תגית והערה בלבד). לפני כן יירד קובץ גיבוי. להמשיך?')) return;
+  backupAllGroups();
+
+  const failed = [];
+  for (const g of changed) {
+    localStorage.setItem(GROUPS[g].key, JSON.stringify(lists[g]));
+    _localDirty[g] = true;
+    if (g === activeGroup) allContacts = lists[g];
+    await saveContactsToGitHub(g, lists[g]);
+    if (_localDirty[g]) failed.push(GROUPS[g].label);
+  }
+  selectedContact = null;
+  document.querySelectorAll('#detail-panel .view').forEach(v => v.classList.remove('active'));
+  document.getElementById('empty-state').style.display = 'flex';
+  applyFilters();
+  alert(failed.length
+    ? 'הנתונים נשמרו במחשב, אבל הסנכרון ל-GitHub נכשל עבור: ' + failed.join(', ') + '. אפשר להריץ שוב את אותו קובץ.'
+    : 'הייבוא הסתיים וסונכרן: ' + added + ' חדשים, ' + updated + ' עודכנו.');
 }
 
 function toggleStatusFilter(el, status) {
@@ -2086,6 +2196,7 @@ function renderTableView() {
         ${dotColor ? `<span class="tbl-indicator" style="background:${dotColor}"></span>` : ''}
         <span class="tbl-name">${escHtml(c.school)}</span>
         <div class="tbl-city">${escHtml(c.city)}</div>
+        ${(c.shows || []).length ? `<div style="font-size:11px;font-weight:600">${c.shows.map(escHtml).join(' · ')}</div>` : ''}
       </td>
       <td style="min-width:140px">
         <div>${escHtml(contactName)}</div>
@@ -2339,6 +2450,12 @@ function showContactDetail() {
       }
 
       return `<div class="card">
+        <h3>תחומי עניין (מופעים)</h3>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          ${SHOW_TYPES.map((s, i) => { const on = (c.shows || []).includes(s); return `<button class="btn btn-sm ${on ? 'btn-primary' : 'btn-outline'}" onclick="toggleContactShow(${i})">${on ? '✓ ' : '+ '}${s}</button>`; }).join('')}
+        </div>
+      </div>
+      <div class="card">
         <h3>פרטי קשר</h3>
         <div class="info-grid">
           <div class="info-item"><label>${activeGroup === 'matnasim' ? 'שם מתנ"ס' : 'שם המוסד'}</label><div class="value">${escHtml(c.school || c.city || '—')}</div></div>
@@ -2421,7 +2538,7 @@ function formatDate(d) {
 }
 
 function statusLabel(s) {
-  const map = { 'talked': '📞 שיחה', 'whatsapp': '💬 WA', 'left-message': '📨 הודעה', 'no-answer': '🔇 לא ענו', 'sent-email': '📧 מייל', 'not-interested': '✖ לא מעוניינים', 'booked': '🎉 הוזמן!' };
+  const map = { 'talked': '📞 שיחה', 'whatsapp': '💬 WA', 'left-message': '📨 הודעה', 'no-answer': '🔇 לא ענו', 'sent-email': '📧 מייל', 'not-interested': '✖ לא מעוניינים', 'booked': '🎉 הוזמן!', 'info': '📝 עדכון' };
   return map[s] || s;
 }
 
